@@ -1,0 +1,50 @@
+version: 0.2
+
+# AWS CodeBuild build specification
+# Runs on every pipeline trigger from CodeCommit
+
+env:
+  variables:
+    NODE_ENV: "production"
+  # Store these in CodeBuild environment or SSM Parameter Store:
+  # S3_BUCKET         - your S3 bucket name (e.g. my-react-app-prod)
+  # CF_DISTRIBUTION_ID - your CloudFront distribution ID
+
+phases:
+  install:
+    runtime-versions:
+      nodejs: 18
+    commands:
+      - echo "=== Installing dependencies ==="
+      - npm ci --prefer-offline
+
+  pre_build:
+    commands:
+      - echo "=== Running tests ==="
+      - npm test -- --watchAll=false --passWithNoTests
+      - echo "=== Build started at $(date) ==="
+
+  build:
+    commands:
+      - echo "=== Building React app ==="
+      - npm run build
+      - echo "=== Build completed ==="
+
+  post_build:
+    commands:
+      - echo "=== Deploying to S3 ==="
+      - aws s3 sync build/ s3://$S3_BUCKET --delete --cache-control "max-age=31536000,public" --exclude "index.html"
+      - aws s3 cp build/index.html s3://$S3_BUCKET/index.html --cache-control "no-cache,no-store,must-revalidate"
+      - echo "=== Invalidating CloudFront cache ==="
+      - aws cloudfront create-invalidation --distribution-id $CF_DISTRIBUTION_ID --paths "/*"
+      - echo "=== Deployment complete at $(date) ==="
+
+artifacts:
+  files:
+    - "**/*"
+  base-directory: build
+  discard-paths: no
+
+cache:
+  paths:
+    - node_modules/**/*

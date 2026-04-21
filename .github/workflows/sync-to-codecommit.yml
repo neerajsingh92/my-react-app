@@ -1,0 +1,38 @@
+name: Sync to AWS CodeCommit
+
+# Triggers on every push to main branch
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  sync:
+    name: Mirror to CodeCommit
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@v3
+        with:
+          fetch-depth: 0
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v2
+        with:
+          aws-access-key-id:     ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region:            ap-south-1
+
+      - name: Install git-remote-codecommit
+        run: pip install git-remote-codecommit
+
+      - name: Push to CodeCommit
+        run: |
+          git remote add codecommit \
+            codecommit::ap-south-1://my-react-app
+          git push codecommit HEAD:main --force
+
+      - name: Notify on failure
+        if: failure()
+        run: echo "Sync to CodeCommit failed — check IAM permissions for github-sync-user"
